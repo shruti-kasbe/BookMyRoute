@@ -22,6 +22,7 @@ export default function SearchPage() {
   const autoSearched = useRef(false)
   const [cities, setCities] = useState(FALLBACK_CITIES)
   const [loading, setLoading] = useState(false)
+  const [searchError, setSearchError] = useState('')
 
   const {
     searchForm: form,
@@ -66,6 +67,7 @@ export default function SearchPage() {
       return
     }
     setLoading(true)
+    setSearchError('')
     try {
       const { data } = await searchApi.searchBuses({
         origin: params.from.trim(),
@@ -75,9 +77,12 @@ export default function SearchPage() {
       })
       const list = data?.data ?? []
       setSearchResults(list)
-      if (list.length === 0) toast('No buses found for this route/date')
-    } catch {
+      if (list.length === 0) toast('No buses available for this route/date')
+    } catch (error) {
+      const message = error?.response?.data?.message || error?.response?.data?.error || 'Unable to search buses right now'
+      setSearchError(message)
       setSearchResults([])
+      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -175,6 +180,8 @@ export default function SearchPage() {
     })
   }, [filtered, sortBy])
 
+  const isSearchingToday = form.date === format(new Date(), 'yyyy-MM-dd')
+
   return (
     <motion.div 
       initial={{ opacity: 0 }}
@@ -244,6 +251,22 @@ export default function SearchPage() {
             <FaBusAlt className="mx-auto mb-4 text-5xl text-primary" />
             <h2 className="text-xl font-bold text-secondary">Start with your route</h2>
             <p className="mt-2 text-[15px] text-text-muted">Choose a city pair and date to see available buses.</p>
+          </div>
+        ) : searchError ? (
+          <div className="rounded-xl border border-dashed border-border-medium bg-white p-12 text-center">
+            <FaBusAlt className="mx-auto mb-4 text-5xl text-primary" />
+            <h2 className="text-xl font-bold text-secondary">Search unavailable</h2>
+            <p className="mt-2 text-[15px] text-text-muted">{searchError}</p>
+          </div>
+        ) : results.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border-medium bg-white p-12 text-center">
+            <FaBusAlt className="mx-auto mb-4 text-5xl text-primary" />
+            <h2 className="text-xl font-bold text-secondary">No buses available</h2>
+            <p className="mt-2 text-[15px] text-text-muted">
+              {isSearchingToday
+                ? 'No buses are available for the remaining time today. Please choose another travel date.'
+                : 'No buses are available for this route and date.'}
+            </p>
           </div>
         ) : sorted.length === 0 && filtered.length === 0 && results.length > 0 ? (
           <div className="rounded-xl border border-dashed border-border-medium bg-white p-12 text-center">

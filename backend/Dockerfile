@@ -15,9 +15,16 @@ COPY src ./src
 RUN mvn clean package -DskipTests
 
 # Stage 2: Run the application
-FROM eclipse-temurin:17-jre-alpine
+# Reuse the Maven/Temurin image so Docker does not need to pull a second
+# eclipse-temurin runtime image during compose builds.
+FROM maven:3.9.9-eclipse-temurin-17-alpine
 
 WORKDIR /app
+
+# Provide common TrueType fonts for PDFBox and warm the system fontconfig cache
+# during image build instead of on the first PDF request.
+RUN apk add --no-cache fontconfig ttf-dejavu ttf-liberation \
+    && fc-cache -f
 
 # Copy the built jar from the builder stage
 COPY --from=builder /app/target/bookmyroute-1.0.0.jar app.jar

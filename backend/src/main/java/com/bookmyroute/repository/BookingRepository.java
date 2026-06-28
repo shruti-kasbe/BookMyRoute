@@ -18,6 +18,7 @@ import java.util.Optional;
 public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findAllByUserId(Long userId);
     Optional<Booking> findByBookingRef(String bookingRef);
+    Optional<Booking> findTopByBookingRefStartingWithOrderByBookingRefDesc(String bookingRefPrefix);
     List<Booking> findAllByStatus(BookingStatus status);
     List<Booking> findAllByUserIdAndStatus(Long userId, BookingStatus status);
 

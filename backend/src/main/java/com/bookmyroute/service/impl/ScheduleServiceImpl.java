@@ -12,6 +12,7 @@ import com.bookmyroute.repository.ScheduleRepository;
 import com.bookmyroute.repository.RouteReviewRepository;
 import com.bookmyroute.repository.SeatRepository;
 import com.bookmyroute.repository.BookingSeatRepository;
+import com.bookmyroute.service.ScheduleAvailabilityService;
 import com.bookmyroute.service.ScheduleService;
 import com.bookmyroute.entity.BookingSeat;
 import com.bookmyroute.entity.Route;
@@ -24,8 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,17 +38,20 @@ public class ScheduleServiceImpl implements ScheduleService {
     public ScheduleServiceImpl(ScheduleRepository scheduleRepository,
                                SeatRepository seatRepository,
                                RouteReviewRepository routeReviewRepository,
-                               BookingSeatRepository bookingSeatRepository) {
+                               BookingSeatRepository bookingSeatRepository,
+                               ScheduleAvailabilityService scheduleAvailabilityService) {
         this.scheduleRepository = scheduleRepository;
         this.seatRepository = seatRepository;
         this.routeReviewRepository = routeReviewRepository;
         this.bookingSeatRepository = bookingSeatRepository;
+        this.scheduleAvailabilityService = scheduleAvailabilityService;
     }
 
     private final ScheduleRepository scheduleRepository;
     private final SeatRepository seatRepository;
     private final RouteReviewRepository routeReviewRepository;
     private final BookingSeatRepository bookingSeatRepository;
+    private final ScheduleAvailabilityService scheduleAvailabilityService;
     private final Map<Long, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
 
     @Override
@@ -82,11 +84,11 @@ public class ScheduleServiceImpl implements ScheduleService {
     @Override
     @Transactional(readOnly = true)
     public List<ScheduleResponse.Search> searchSchedules(ScheduleSearchRequest req) {
-        LocalDateTime from = req.getTravelDate().atStartOfDay();
-        LocalDateTime to   = req.getTravelDate().atTime(LocalTime.MAX);
+        ScheduleAvailabilityService.SearchWindow window =
+                scheduleAvailabilityService.searchWindow(req.getTravelDate());
 
         List<Schedule> candidates = scheduleRepository.searchSchedules(
-                req.getOrigin(), req.getDestination(), from, to, req.getSeats()
+                req.getOrigin(), req.getDestination(), window.minExclusiveDeparture(), window.endInclusive(), req.getSeats()
         );
 
         return candidates.stream()

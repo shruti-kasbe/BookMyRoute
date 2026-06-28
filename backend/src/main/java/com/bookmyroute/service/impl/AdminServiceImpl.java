@@ -108,7 +108,21 @@ public class AdminServiceImpl implements AdminService {
         response.setActiveBuses(busRepository.countByIsActiveTrue());
         response.setTotalRoutes(routeRepository.count());
         response.setActiveSchedules(scheduleRepository.countByIsActiveTrue());
-        
+        // Chart Data (Last 7 Days)
+        java.util.List<com.bookmyroute.dto.response.ChartData> chartDataList = new java.util.ArrayList<>();
+        java.time.format.DateTimeFormatter dayFormatter = java.time.format.DateTimeFormatter.ofPattern("EEE", java.util.Locale.ENGLISH);
+        java.time.format.DateTimeFormatter dateFormatter = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE;
+        for (int i = 6; i >= 0; i--) {
+            LocalDateTime startOfThatDay = now.minusDays(i).toLocalDate().atStartOfDay();
+            LocalDateTime endOfThatDay = startOfThatDay.plusDays(1).minusSeconds(1);
+            String dateStr = startOfThatDay.format(dateFormatter);
+            String dayName = startOfThatDay.format(dayFormatter);
+            BigDecimal dayRevenue = calculateRevenueBetween(startOfThatDay, endOfThatDay);
+            long dayBookings = bookingRepository.countByBookedAtBetween(startOfThatDay, endOfThatDay);
+            chartDataList.add(new com.bookmyroute.dto.response.ChartData(dateStr, dayName, dayRevenue, dayBookings));
+        }
+        response.setChartData(chartDataList);
+
         return response;
     }
 
@@ -440,10 +454,12 @@ public class AdminServiceImpl implements AdminService {
         if (start == null || end == null) {
             return paymentRepository.findAllByStatus(PaymentStatus.SUCCESS).stream()
                     .map(Payment::getAmount)
+                    .filter(java.util.Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
         }
         return paymentRepository.findAllByStatusAndPaidAtBetween(PaymentStatus.SUCCESS, start, end).stream()
                 .map(Payment::getAmount)
+                .filter(java.util.Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 

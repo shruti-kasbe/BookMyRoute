@@ -64,4 +64,8 @@ public class AdminDashboardResponse {
     public void setTotalRoutes(long totalRoutes) { this.totalRoutes = totalRoutes; }
     public long getActiveSchedules() { return activeSchedules; }
     public void setActiveSchedules(long activeSchedules) { this.activeSchedules = activeSchedules; }
+
+    private java.util.List<ChartData> chartData = new java.util.ArrayList<>();
+    public java.util.List<ChartData> getChartData() { return chartData; }
+    public void setChartData(java.util.List<ChartData> chartData) { this.chartData = chartData; }
 }

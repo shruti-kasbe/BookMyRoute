@@ -2,36 +2,24 @@ import { useState, useEffect } from 'react'
 import { adminApi } from '../../services/api'
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
-  LineChart, Line
+  AreaChart, Area
 } from 'recharts'
 import { 
   FaUsers, FaUserPlus, FaUserCheck,
   FaTicketAlt, FaCalendarDay, FaCalendarAlt, FaCheckCircle, FaTimesCircle,
-  FaMoneyBillWave, FaRupeeSign, FaWallet, FaChartBar, FaPiggyBank
+  FaMoneyBillWave, FaRupeeSign, FaWallet, FaChartBar, FaPiggyBank,
+  FaChartLine, FaExclamationCircle
 } from 'react-icons/fa'
 import { motion } from 'framer-motion'
 
-// Mock data for charts since backend only returns totals currently
-const revenueData = [
-  { name: 'Mon', revenue: 4000 },
-  { name: 'Tue', revenue: 3000 },
-  { name: 'Wed', revenue: 5000 },
-  { name: 'Thu', revenue: 2780 },
-  { name: 'Fri', revenue: 8900 },
-  { name: 'Sat', revenue: 12000 },
-  { name: 'Sun', revenue: 14000 },
-]
+// Chart data will be fetched from the backend
 
-const bookingsData = [
-  { name: 'Mon', bookings: 24 },
-  { name: 'Tue', bookings: 18 },
-  { name: 'Wed', bookings: 29 },
-  { name: 'Thu', bookings: 15 },
-  { name: 'Fri', bookings: 55 },
-  { name: 'Sat', bookings: 75 },
-  { name: 'Sun', bookings: 82 },
-]
-
+const ChartEmptyState = () => (
+  <div className="flex flex-col items-center justify-center h-full text-gray-400 space-y-3">
+    <FaChartLine className="w-12 h-12 text-gray-200" />
+    <p className="text-sm font-medium">No booking or revenue data available for the last 7 days.</p>
+  </div>
+)
 const formatCurrency = (amount) => {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -60,11 +48,24 @@ export default function AdminDashboard() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
+      <div className="space-y-8 animate-pulse">
+        <div className="h-10 bg-gray-200 rounded w-1/4"></div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+          {[...Array(5)].map((_, i) => <div key={i} className="h-24 bg-gray-200 rounded-xl"></div>)}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+          {[...Array(5)].map((_, i) => <div key={i} className="h-24 bg-gray-200 rounded-xl"></div>)}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
+          <div className="h-96 bg-gray-200 rounded-xl"></div>
+          <div className="h-96 bg-gray-200 rounded-xl"></div>
+        </div>
       </div>
     )
   }
+
+  const chartData = stats?.chartData || []
+  const hasChartData = chartData.length > 0 && chartData.some(d => d.revenue > 0 || d.bookings > 0)
 
   const userStats = [
     { title: 'Total Users', value: stats?.totalUsers || 0, icon: <FaUsers />, color: 'text-blue-500', bg: 'bg-blue-500/10' },
@@ -137,40 +138,84 @@ export default function AdminDashboard() {
       {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-8">
         {/* Revenue Chart */}
-        <div className="card p-6 border border-gray-100 shadow-sm">
-          <h3 className="text-lg font-bold font-display text-secondary mb-6">Revenue Trend (Mock Data)</h3>
+        <div className="card p-6 border border-gray-100 shadow-sm transition-all hover:shadow-md">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-lg font-bold font-display text-secondary">Revenue Trend</h3>
+              <p className="text-xs text-gray-500">Last 7 Days</p>
+            </div>
+            {hasChartData && (
+              <div className="text-right">
+                <h4 className="text-2xl font-bold text-primary">{formatCurrency(stats?.weeklyRevenue)}</h4>
+              </div>
+            )}
+          </div>
           <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={revenueData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} tickFormatter={(val) => `₹${val}`} />
-                <RechartsTooltip 
-                  cursor={{ stroke: '#e5e7eb', strokeWidth: 2 }}
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                />
-                <Line type="monotone" dataKey="revenue" stroke="var(--color-primary)" strokeWidth={4} dot={{ r: 4, fill: 'var(--color-primary)' }} activeDot={{ r: 8 }} />
-              </LineChart>
-            </ResponsiveContainer>
+            {!hasChartData ? <ChartEmptyState /> : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+                  <defs>
+                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="var(--color-primary)" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="var(--color-primary)" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} dy={10} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} tickFormatter={(val) => `₹${val}`} />
+                  <RechartsTooltip 
+                    labelFormatter={(label, payload) => {
+                      if (payload && payload.length > 0 && payload[0].payload.date) {
+                        return new Date(payload[0].payload.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                      }
+                      return label;
+                    }}
+                    cursor={{ stroke: '#e5e7eb', strokeWidth: 2 }}
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                  />
+                  <Area type="monotone" dataKey="revenue" stroke="var(--color-primary)" strokeWidth={4} fillOpacity={1} fill="url(#colorRevenue)" activeDot={{ r: 8 }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
         {/* Bookings Chart */}
-        <div className="card p-6 border border-gray-100 shadow-sm">
-          <h3 className="text-lg font-bold font-display text-secondary mb-6">Bookings (Mock Data)</h3>
+        <div className="card p-6 border border-gray-100 shadow-sm transition-all hover:shadow-md">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h3 className="text-lg font-bold font-display text-secondary">Booking Trend</h3>
+              <p className="text-xs text-gray-500">Last 7 Days</p>
+            </div>
+            {hasChartData && (
+              <div className="text-right">
+                <h4 className="text-2xl font-bold text-secondary">
+                  {chartData.reduce((acc, curr) => acc + Number(curr.bookings || 0), 0)} Total
+                </h4>
+              </div>
+            )}
+          </div>
           <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={bookingsData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }} barSize={32}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} dy={10} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} />
-                <RechartsTooltip 
-                  cursor={{ fill: '#f3f4f6' }}
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                />
-                <Bar dataKey="bookings" fill="var(--color-secondary)" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {!hasChartData ? <ChartEmptyState /> : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 5, right: 20, bottom: 5, left: 0 }} barSize={32}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e5e7eb" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} dy={10} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#6b7280', fontSize: 12 }} />
+                  <RechartsTooltip 
+                    labelFormatter={(label, payload) => {
+                      if (payload && payload.length > 0 && payload[0].payload.date) {
+                        return new Date(payload[0].payload.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                      }
+                      return label;
+                    }}
+                    cursor={{ fill: '#f3f4f6' }}
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                  />
+                  <Bar dataKey="bookings" fill="var(--color-secondary)" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
       </div>

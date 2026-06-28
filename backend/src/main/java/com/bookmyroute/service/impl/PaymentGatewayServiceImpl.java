@@ -12,8 +12,10 @@ import com.bookmyroute.enums.PaymentStatus;
 import com.bookmyroute.exception.BusinessException;
 import com.bookmyroute.exception.ResourceNotFoundException;
 import com.bookmyroute.repository.*;
+import com.bookmyroute.service.BookingRefGenerator;
 import com.bookmyroute.service.EmailService;
 import com.bookmyroute.service.PaymentGatewayService;
+import com.bookmyroute.service.ScheduleAvailabilityService;
 import com.razorpay.Order;
 import com.razorpay.RazorpayClient;
 import com.razorpay.RazorpayException;
@@ -27,18 +29,14 @@ import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class PaymentGatewayServiceImpl implements PaymentGatewayService {
-
-    private static final AtomicLong SEQ = new AtomicLong(1);
 
     @Value("${razorpay.key.id}")
     private String razorpayKeyId;
@@ -65,6 +63,8 @@ public class PaymentGatewayServiceImpl implements PaymentGatewayService {
     private final DropLocationRepository dropLocationRepository;
     private final PickupSubLocationRepository pickupSubLocationRepository;
     private final DropSubLocationRepository dropSubLocationRepository;
+    private final BookingRefGenerator bookingRefGenerator;
+    private final ScheduleAvailabilityService scheduleAvailabilityService;
 
     public PaymentGatewayServiceImpl(RazorpayClient razorpayClient,
                                      UserRepository userRepository,
@@ -78,7 +78,9 @@ public class PaymentGatewayServiceImpl implements PaymentGatewayService {
                                      PickupLocationRepository pickupLocationRepository,
                                      DropLocationRepository dropLocationRepository,
                                      PickupSubLocationRepository pickupSubLocationRepository,
-                                     DropSubLocationRepository dropSubLocationRepository) {
+                                     DropSubLocationRepository dropSubLocationRepository,
+                                     BookingRefGenerator bookingRefGenerator,
+                                     ScheduleAvailabilityService scheduleAvailabilityService) {
         this.razorpayClient = razorpayClient;
         this.userRepository = userRepository;
         this.scheduleRepository = scheduleRepository;
@@ -92,6 +94,8 @@ public class PaymentGatewayServiceImpl implements PaymentGatewayService {
         this.dropLocationRepository = dropLocationRepository;
         this.pickupSubLocationRepository = pickupSubLocationRepository;
         this.dropSubLocationRepository = dropSubLocationRepository;
+        this.bookingRefGenerator = bookingRefGenerator;
+        this.scheduleAvailabilityService = scheduleAvailabilityService;
     }
 
     // ── 1. Create Razorpay Order ──────────────────────────────────────────
@@ -108,6 +112,7 @@ public class PaymentGatewayServiceImpl implements PaymentGatewayService {
         if (!schedule.getIsActive()) {
             throw new BusinessException("Schedule is no longer active");
         }
+        scheduleAvailabilityService.ensureBookable(schedule);
         if (schedule.getAvailableSeats() < request.getPassengers().size()) {
             throw new BusinessException("Not enough seats available");
         }
@@ -161,21 +166,16 @@ public class PaymentGatewayServiceImpl implements PaymentGatewayService {
         }
 
         String orderId;
-        if (razorpayKeyId.startsWith("rzp_test_T2Lz")) {
-             // local mock bypass
-             orderId = "order_mock_" + System.currentTimeMillis();
-        } else {
-             try {
-                 JSONObject orderRequest = new JSONObject();
-                 orderRequest.put("amount", total.multiply(BigDecimal.valueOf(100)).intValue()); // amount in the smallest currency unit
-                 orderRequest.put("currency", currency);
-                 orderRequest.put("receipt", "txn_" + System.currentTimeMillis());
+        try {
+            JSONObject orderRequest = new JSONObject();
+            orderRequest.put("amount", total.multiply(BigDecimal.valueOf(100)).intValue()); // amount in the smallest currency unit
+            orderRequest.put("currency", currency);
+            orderRequest.put("receipt", "txn_" + System.currentTimeMillis());
 
-                 Order order = razorpayClient.orders.create(orderRequest);
-                 orderId = order.get("id");
-             } catch (RazorpayException e) {
-                 throw new BusinessException("Failed to create Razorpay Order: " + e.getMessage());
-             }
+            Order order = razorpayClient.orders.create(orderRequest);
+            orderId = order.get("id");
+        } catch (RazorpayException e) {
+            throw new BusinessException("Failed to create Razorpay Order: " + e.getMessage());
         }
 
         // Create PENDING_PAYMENT booking
@@ -198,7 +198,7 @@ public class PaymentGatewayServiceImpl implements PaymentGatewayService {
         Booking booking = Booking.builder()
                 .user(user)
                 .schedule(schedule)
-                .bookingRef(generateRef())
+                .bookingRef(bookingRefGenerator.generate())
                 .totalAmount(total)
                 .status(BookingStatus.PENDING_PAYMENT)
                 .pickupLocation(pickupLocation)
@@ -329,11 +329,6 @@ public class PaymentGatewayServiceImpl implements PaymentGatewayService {
         } catch (Exception e) {
             return false;
         }
-    }
-
-    private String generateRef() {
-        String date = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        return "BMR-" + date + "-" + String.format("%05d", SEQ.getAndIncrement());
     }
 
     private List<Seat> validateRequestedSeats(Schedule schedule, List<BookingRequest.PassengerSeat> passengers) {

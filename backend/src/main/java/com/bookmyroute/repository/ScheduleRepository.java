@@ -17,7 +17,8 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
         SELECT s FROM Schedule s
         JOIN FETCH s.route r
         JOIN FETCH s.bus b
-        WHERE s.departureTime BETWEEN :from AND :to
+        WHERE s.departureTime > :minDeparture
+          AND s.departureTime <= :to
           AND s.isActive = true
           AND b.isActive = true
           AND s.availableSeats >= :seats
@@ -39,7 +40,7 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
         """)
     List<Schedule> searchSchedules(@Param("origin")      String origin,
                                    @Param("destination") String destination,
-                                   @Param("from")        LocalDateTime from,
+                                   @Param("minDeparture") LocalDateTime minDeparture,
                                    @Param("to")          LocalDateTime to,
                                    @Param("seats")       int seats);
 

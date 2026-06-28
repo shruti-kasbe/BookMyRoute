@@ -12,8 +12,10 @@ import com.bookmyroute.enums.SeatType;
 import com.bookmyroute.exception.BusinessException;
 import com.bookmyroute.exception.ResourceNotFoundException;
 import com.bookmyroute.repository.*;
+import com.bookmyroute.service.BookingRefGenerator;
 import com.bookmyroute.service.BookingService;
 import com.bookmyroute.service.EmailService;
+import com.bookmyroute.service.ScheduleAvailabilityService;
 import com.bookmyroute.service.ScheduleService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -26,17 +28,14 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 public class BookingServiceImpl implements BookingService {
-    private static final AtomicLong SEQ = new AtomicLong(1);
     private static final int MAX_BOOKING_PAGE_SIZE = 50;
     private static final Map<String, String> BOOKING_SORT_FIELDS = Map.of(
             "bookedAt", "bookedAt",
@@ -59,7 +58,9 @@ public class BookingServiceImpl implements BookingService {
                               DropSubLocationRepository dropSubLocationRepository,
                               EmailService emailService,
                               ScheduleService scheduleService,
-                              com.bookmyroute.service.PaymentGatewayService paymentGatewayService) {
+                              com.bookmyroute.service.PaymentGatewayService paymentGatewayService,
+                              BookingRefGenerator bookingRefGenerator,
+                              ScheduleAvailabilityService scheduleAvailabilityService) {
         this.bookingRepository = bookingRepository;
         this.scheduleRepository = scheduleRepository;
         this.seatRepository = seatRepository;
@@ -74,6 +75,8 @@ public class BookingServiceImpl implements BookingService {
         this.emailService = emailService;
         this.scheduleService = scheduleService;
         this.paymentGatewayService = paymentGatewayService;
+        this.bookingRefGenerator = bookingRefGenerator;
+        this.scheduleAvailabilityService = scheduleAvailabilityService;
     }
 
     private final BookingRepository bookingRepository;
@@ -90,6 +93,8 @@ public class BookingServiceImpl implements BookingService {
     private final EmailService emailService;
     private final ScheduleService scheduleService;
     private final com.bookmyroute.service.PaymentGatewayService paymentGatewayService;
+    private final BookingRefGenerator bookingRefGenerator;
+    private final ScheduleAvailabilityService scheduleAvailabilityService;
 
     @Override
     @Transactional
@@ -103,6 +108,7 @@ public class BookingServiceImpl implements BookingService {
         if (!schedule.getIsActive()) {
             throw new BusinessException("Schedule is no longer active");
         }
+        scheduleAvailabilityService.ensureBookable(schedule);
         if (schedule.getAvailableSeats() < request.getPassengers().size()) {
             throw new BusinessException("Not enough seats available");
         }
@@ -154,7 +160,7 @@ public class BookingServiceImpl implements BookingService {
         Booking booking = Booking.builder()
                 .user(user)
                 .schedule(schedule)
-                .bookingRef(generateRef())
+                .bookingRef(bookingRefGenerator.generate())
                 .totalAmount(total)
                 .status(BookingStatus.CONFIRMED)
                 .pickupLocation(pickupLocation)
@@ -339,11 +345,6 @@ public class BookingServiceImpl implements BookingService {
     public List<BookingResponse> getAllBookings() {
         markPastBookingsCompleted();
         return bookingRepository.findAll().stream().map(this::toResponse).toList();
-    }
-
-    private String generateRef() {
-        String date = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        return "BMR-" + date + "-" + String.format("%05d", SEQ.getAndIncrement());
     }
 
     private void markPastBookingsCompleted() {

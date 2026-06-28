@@ -16,7 +16,9 @@ import com.bookmyroute.repository.RouteReviewRepository;
 import com.bookmyroute.repository.ScheduleRepository;
 import com.bookmyroute.repository.SeatRepository;
 import com.bookmyroute.repository.UserRepository;
+import com.bookmyroute.service.BookingRefGenerator;
 import com.bookmyroute.service.EmailService;
+import com.bookmyroute.service.ScheduleAvailabilityService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -66,6 +68,12 @@ class BookingServiceImplTest {
 
     @Mock
     private EmailService emailService;
+
+    @Mock
+    private BookingRefGenerator bookingRefGenerator;
+
+    @Mock
+    private ScheduleAvailabilityService scheduleAvailabilityService;
 
     @InjectMocks
     private BookingServiceImpl bookingService;
